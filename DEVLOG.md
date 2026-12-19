@@ -123,3 +123,7 @@ Agent-maintained.
 - Stateful wlroots recorder for issue/PR demos: first call drag-picks a slurp region, asks format via `wmenu` (gif = ffmpeg two-pass palette, mp4 = stream remux) and starts `wf-recorder`; second call prompts to store into `~/screen-recordings` or discard.
 - A detached watcher stops the capture once the file hits 100M: same store/discard prompt, auto-stores after 10s without an answer.
 - Needs `wf-recorder` + `ffmpeg` (apt); not in any `*-deps.yml` yet since the workspaceconfig manifests cover build deps, not runtime tools.
+
+## 2026-12-19: dwl-startup.sh exports DISPLAY
+
+- `dbus-update-activation-environment` now exports `DISPLAY` (defaulted to `:0`, dwl's lazy XWayland socket) next to `WAYLAND_DISPLAY`: dbus/systemd-spawned apps, e.g. nautilus' .desktop file handlers, can now launch X clients. Takes effect on next dwl session start.

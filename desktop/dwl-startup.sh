@@ -14,4 +14,6 @@ mako &
 waybar &
 foot --server &
 
-exec dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP=wlroots
+# DISPLAY defaults to :0 (dwl's lazy XWayland socket) so dbus/systemd-spawned
+# apps, e.g. nautilus' .desktop handlers, also reach X clients
+exec dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY=${DISPLAY:-:0} XDG_CURRENT_DESKTOP=wlroots
