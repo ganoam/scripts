@@ -120,6 +120,6 @@ Agent-maintained.
 
 ## 2026-12-19: menus/record
 
-- Stateful wlroots recorder for issue/PR gifs: first call drag-picks a slurp region and starts `wf-recorder`, second call prompts via `wmenu` to store (ffmpeg two-pass palette gif into `~/screen-recordings`) or discard.
+- Stateful wlroots recorder for issue/PR demos: first call drag-picks a slurp region, asks format via `wmenu` (gif = ffmpeg two-pass palette, mp4 = stream remux) and starts `wf-recorder`; second call prompts to store into `~/screen-recordings` or discard.
 - A detached watcher stops the capture once the file hits 100M: same store/discard prompt, auto-stores after 10s without an answer.
 - Needs `wf-recorder` + `ffmpeg` (apt); not in any `*-deps.yml` yet since the workspaceconfig manifests cover build deps, not runtime tools.

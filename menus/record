@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
 
-# record: stateful wlroots screen recorder for issue/PR gifs.
+# record: stateful wlroots screen recorder for issue/PR gifs/videos.
 #
 # install: sudo apt install wf-recorder ffmpeg
 #
-# First call picks a region (slurp) and starts wf-recorder in the
-# background. Second call prompts via $menu (wmenu) to store the
-# capture as a gif in ~/screen-recordings or discard it.
+# First call picks a region (slurp), asks for the output format
+# ($menu: gif or mp4) and starts wf-recorder in the background.
+# Second call prompts via $menu (wmenu) to store the capture in
+# ~/screen-recordings or discard it.
 # While recording, a detached watcher polls the file: at LIMIT_MB it
 # fires the same prompt; if it stays unanswered for PROMPT_GRACE_S
 # seconds the recording is stopped and stored automatically.
 #
-# Internal mode: record --watch <pid> <file> is the watcher spawned by
-# the first call; not meant to be invoked by hand.
+# Internal mode: record --watch <pid> <file> <format> is the watcher
+# spawned by the first call; not meant to be invoked by hand.
 
 set -x
 
@@ -37,22 +38,37 @@ stop_recorder() {
 }
 
 store() {
-  # two-pass palette encode keeps gif quality reasonable at MAXW width
+  # $2 picks the encoding: gif gets a two-pass palette encode (quality at
+  # MAXW width), mp4 a stream remux (fast, keeps recorder quality)
   mkdir -p "$OUTDIR"
-  local gif="$OUTDIR/$(date +%Y%m%d-%H%M%S).gif"
-  local pal
-  pal=$(mktemp --suffix=.png)
-  if ffmpeg -hide_banner -loglevel error -y -i "$1" \
-      -vf "fps=$FPS,scale='min($MAXW,iw)':-1:flags=lanczos,palettegen" "$pal" \
-    && ffmpeg -hide_banner -loglevel error -y -i "$1" -i "$pal" \
-      -lavfi "fps=$FPS,scale='min($MAXW,iw)':-1:flags=lanczos[x];[x][1:v]paletteuse" "$gif"; then
-    notify "saved $gif"
-  else
-    notify "gif conversion failed (kept $1)"
-    rm -f "$pal"
-    return 1
-  fi
-  rm -f "$pal" "$1"
+  local out="$OUTDIR/$(date +%Y%m%d-%H%M%S).$2"
+  case $2 in
+    gif)
+      local pal
+      pal=$(mktemp --suffix=.png)
+      if ffmpeg -hide_banner -loglevel error -y -i "$1" \
+          -vf "fps=$FPS,scale='min($MAXW,iw)':-1:flags=lanczos,palettegen" "$pal" \
+        && ffmpeg -hide_banner -loglevel error -y -i "$1" -i "$pal" \
+          -lavfi "fps=$FPS,scale='min($MAXW,iw)':-1:flags=lanczos[x];[x][1:v]paletteuse" "$out"; then
+        notify "saved $out"
+      else
+        notify "gif conversion failed (kept $1)"
+        rm -f "$pal"
+        return 1
+      fi
+      rm -f "$pal" "$1"
+      ;;
+    mp4)
+      if ffmpeg -hide_banner -loglevel error -y -i "$1" -c copy -movflags +faststart "$out"; then
+        notify "saved $out"
+      else
+        notify "mp4 remux failed (kept $1)"
+        return 1
+      fi
+      rm -f "$1"
+      ;;
+    *) rm -f "$1"; return 1 ;;
+  esac
 }
 
 ask() {
@@ -66,14 +82,14 @@ ask() {
 }
 
 if [ "$1" = "--watch" ]; then
-  pid=$2; tmp=$3
+  pid=$2; tmp=$3; fmt=$4
   while kill -0 "$pid" 2>/dev/null && [ -f "$STATE" ]; do
     sz=$(stat -c%s "$tmp" 2>/dev/null || echo 0)
     if [ "$sz" -ge "$((LIMIT_MB * 1024 * 1024))" ]; then
       choice=$(ask "record: ${LIMIT_MB}M reached, stop?" "$PROMPT_GRACE_S")
       stop_recorder "$pid"
       # no answer within PROMPT_GRACE_S counts as store, not data loss
-      [ "$choice" = "discard" ] && rm -f "$tmp" || store "$tmp"
+      [ "$choice" = "discard" ] && rm -f "$tmp" || store "$tmp" "$fmt"
       rm -f "$STATE"
       exit 0
     fi
@@ -87,7 +103,7 @@ for t in wf-recorder ffmpeg slurp; do
 done
 
 if [ -f "$STATE" ]; then
-  read -r pid tmp < "$STATE"
+  read -r pid tmp fmt < "$STATE"
   if ! kill -0 "$pid" 2>/dev/null; then
     notify "stale recording state removed"
     rm -f "$STATE" "$tmp"
@@ -97,16 +113,19 @@ if [ -f "$STATE" ]; then
   [ -z "$choice" ] && exit 0
   stop_recorder "$pid"
   rm -f "$STATE"
-  [ "$choice" = "discard" ] && rm -f "$tmp" || store "$tmp"
+  [ "$choice" = "discard" ] && rm -f "$tmp" || store "$tmp" "$fmt"
   exit 0
 fi
 
 geom=$(slurp) || { notify "aborted"; exit 1; }
 [ -z "$geom" ] && exit 1
 
+fmt=$(printf 'gif\nmp4\n' | "$menu" -l 2 -i -p "record: format?")
+[ -z "$fmt" ] && exit 0
+
 tmp=$(mktemp --suffix=.mkv /tmp/record-XXXXXXXX)
 setsid wf-recorder -g "$geom" -f "$tmp" >/dev/null 2>&1 &
 pid=$!
-printf '%s %s\n' "$pid" "$tmp" > "$STATE"
-setsid "$0" --watch "$pid" "$tmp" >/dev/null 2>&1 &
-notify "recording started"
+printf '%s %s %s\n' "$pid" "$tmp" "$fmt" > "$STATE"
+setsid "$0" --watch "$pid" "$tmp" "$fmt" >/dev/null 2>&1 &
+notify "recording started ($fmt)"
