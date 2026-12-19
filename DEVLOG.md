@@ -117,3 +117,9 @@ Agent-maintained.
 - `.gitprivate` entry normalization: trailing slashes are stripped at read time (`priv/` == `priv`), closing the silent un-protection hole where a trailing-slash dir entry matched nothing (found when a `priv/` fixture commit classified public). Applied at all three extraction sites: `publish.sh`, `git-hooks/pre-commit.d/10-git-private`, `git-hooks/pre-push.d/10-git-private`.
 - `tests/test-git-privacy.sh`: `priv/` graduation fixture covering the plan marker, the synthesized commit subject, and the modify-diff applying on planted state (39 checks, was 35).
 - `recipes/git-privacy.md` in the workflows repo synced (separate commit there).
+
+## 2026-12-19: menus/record
+
+- Stateful wlroots recorder for issue/PR gifs: first call drag-picks a slurp region and starts `wf-recorder`, second call prompts via `wmenu` to store (ffmpeg two-pass palette gif into `~/screen-recordings`) or discard.
+- A detached watcher stops the capture once the file hits 100M: same store/discard prompt, auto-stores after 10s without an answer.
+- Needs `wf-recorder` + `ffmpeg` (apt); not in any `*-deps.yml` yet since the workspaceconfig manifests cover build deps, not runtime tools.
