@@ -16,8 +16,20 @@ get_pct() {
 	pct_of "$(get_brightness)" max_brightness
 }
 
+# Permission on $backlight/brightness: writable for group 'video' via udev rule instead of sudo:
+#   sudo tee /etc/udev/rules.d/99-backlight.rules <<'EOF'
+#   ACTION=="add", SUBSYSTEM=="backlight", RUN+="/bin/chgrp video /sys/class/backlight/%k/brightness", RUN+="/bin/chmod g+w /sys/class/backlight/%k/brightness"
+#   EOF
+#   sudo usermod -aG video $USER
+#   sudo udevadm control --reload && sudo udevadm trigger -s backlight
+#   relogin afterwards (group membership needs a fresh session)
 set_nits() {
-	echo "$1" >"$backlight/brightness"
+	if ! echo "$1" >"$backlight/brightness"; then
+		msg="cannot write $backlight/brightness; fix now: sudo chmod a+w $backlight/brightness (until reboot). Permanent: udev rule giving group 'video' write, plus 'sudo usermod -aG video \$USER' and relogin"
+		echo "$0: $msg" >&2
+		notify-send -u critical "backlight" "$msg"
+		return 1
+	fi
 }
 
 pct_to_nits() {
