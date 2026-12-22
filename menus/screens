@@ -14,11 +14,14 @@ for t in wlr-randr "$menu" notify-send; do
   command -v "$t" >/dev/null || { notify "missing: $t"; exit 1; }
 done
 
-# enabled outputs -> TSV: name \t x \t y \t logical_width_px
+# enabled outputs -> TSV: name \t x \t y \t logical_width_px \t "Make Model"
 mapfile -t outs < <(wlr-randr | awk '
-  function emit() { if (name != "" && en && w > 0) printf "%s\t%s\t%s\t%d\n", name, x, y, int(w/scale + 0.5) }
-  /^[^ \t]/ { emit(); name=$1; en=0; x=y=0; scale=1; w=0; next }
+  function clean(s) { gsub(/ (Group Limited|Electronics|Corporation|Inc\.|Co\.,? ?Ltd\.?|Company)/, "", s); return s }
+  function emit() { if (name != "" && en && w > 0) printf "%s\t%s\t%s\t%d\t%s\n", name, x, y, int(w/scale + 0.5), desc }
+  /^[^ \t]/ { emit(); name=$1; en=0; x=y=0; scale=1; w=0; desc=""; next }
   /Enabled: yes/ { en=1; next }
+  /^[ \t]+Make:/ { sub(/^[ \t]+Make:[ \t]+/, ""); desc=clean($0); next }
+  /^[ \t]+Model:/ { sub(/^[ \t]+Model:[ \t]+/, ""); desc=desc " " clean($0); next }
   /^[ \t]+Position:/ { split($NF, a, ","); x=a[1]; y=a[2]; next }
   /^[ \t]+Scale:/ { scale=$NF; next }
   /current/ { match($0, /[0-9]+x[0-9]+/); split(substr($0, RSTART, RLENGTH), d, "x"); w=d[1]; next }
@@ -30,10 +33,10 @@ mapfile -t outs < <(wlr-randr | awk '
 # number them in the current left-to-right order
 mapfile -t sorted < <(printf '%s\n' "${outs[@]}" | sort -t$'\t' -k2n)
 
-declare -A num w_of y_of
+declare -A num w_of y_of desc_of
 for i in "${!sorted[@]}"; do
-  IFS=$'\t' read -r nm _x y w <<<"${sorted[$i]}"
-  num[$nm]=$((i + 1)); w_of[$nm]=$w; y_of[$nm]=$y
+  IFS=$'\t' read -r nm _x y w d <<<"${sorted[$i]}"
+  num[$nm]=$((i + 1)); w_of[$nm]=$w; y_of[$nm]=$y; desc_of[$nm]=$d
 done
 
 # pick screens in the new left-to-right order; Esc/empty aborts untouched
@@ -43,7 +46,9 @@ for ((slot = 1; slot <= ${#sorted[@]}; slot++)); do
   lines=()
   for nm in "${!num[@]}"; do
     [ -n "${picked[$nm]:-}" ] && continue
-    lines+=("${num[$nm]}  $nm  ${w_of[$nm]}px")
+    tag=${desc_of[$nm]:-unknown}
+    [[ $nm == eDP* ]] && tag="${tag} (internal)"
+    lines+=("${num[$nm]}  $nm  ${tag}  ${w_of[$nm]}px")
   done
   pick=$(printf '%s\n' "${lines[@]}" | sort -n | $menu -l "${#lines[@]}" -p "screen at position $slot:") || exit 0
   [ -z "$pick" ] && exit 0
