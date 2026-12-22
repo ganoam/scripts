@@ -34,7 +34,7 @@ Everything is authored here; nothing is vendored.
 - `bin/`: standalone tools on PATH, incl. `gen_flist.py` (FuseSoC filelist generator), `verify-format-diff.py` (checks a formatting-only diff is only rewraps and dash removals), and `screenshot`.
 - `tests/`: self-contained test harnesses (`test-git-privacy.sh` exercises the git-privacy hooks and publisher, `test-bump.sh` the dependency bump script; each builds its own scratch repo).
 - `desktop/`: dwl session scripts and status helpers invoked by absolute path (`dwl-startup.sh`, `backlight`, `battery`, `mic`, `volume`, `lock-and-suspend`, `xephyr`); wired into `deps/dwl/config.h` and `deps/dwl/dwl.desktop`, not on PATH.
-- `menus/`: dmenu-style shortcut menus on PATH (`bluetooth`, `keyboard-layout`, `tquick`, `wifi`).
+- `menus/`: dmenu-style shortcut menus on PATH (`bluetooth`, `keyboard-layout`, `record`, `screens`, `tquick`, `wifi`).
 
 ## Toolchain and build
 

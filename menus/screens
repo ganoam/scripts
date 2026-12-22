@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Agent-generated
+# menus/screens: reorder monitors kept side-by-side, driven by wmenu.
+# Enabled outputs are numbered left-to-right; picking them in the desired
+# new order applies `wlr-randr --output <name> --pos x,y` for each, where
+# the new x is the summed width of the screens to its left (y kept).
+# Transform is assumed normal (side-by-side rule); rotated outputs would
+# need h/scale instead of w/scale for the logical width.
+
+menu=${menu:-wmenu}
+notify() { notify-send -t 4000 "screens: $*"; }
+
+for t in wlr-randr "$menu" notify-send; do
+  command -v "$t" >/dev/null || { notify "missing: $t"; exit 1; }
+done
+
+# enabled outputs -> TSV: name \t x \t y \t logical_width_px
+mapfile -t outs < <(wlr-randr | awk '
+  function emit() { if (name != "" && en && w > 0) printf "%s\t%s\t%s\t%d\n", name, x, y, int(w/scale + 0.5) }
+  /^[^ \t]/ { emit(); name=$1; en=0; x=y=0; scale=1; w=0; next }
+  /Enabled: yes/ { en=1; next }
+  /^[ \t]+Position:/ { split($NF, a, ","); x=a[1]; y=a[2]; next }
+  /^[ \t]+Scale:/ { scale=$NF; next }
+  /current/ { match($0, /[0-9]+x[0-9]+/); split(substr($0, RSTART, RLENGTH), d, "x"); w=d[1]; next }
+  END { emit() }
+')
+
+[ "${#outs[@]}" -lt 2 ] && { notify "fewer than two outputs, nothing to reorder"; exit 0; }
+
+# number them in the current left-to-right order
+mapfile -t sorted < <(printf '%s\n' "${outs[@]}" | sort -t$'\t' -k2n)
+
+declare -A num w_of y_of
+for i in "${!sorted[@]}"; do
+  IFS=$'\t' read -r nm _x y w <<<"${sorted[$i]}"
+  num[$nm]=$((i + 1)); w_of[$nm]=$w; y_of[$nm]=$y
+done
+
+# pick screens in the new left-to-right order; Esc/empty aborts untouched
+declare -A picked
+order=()
+for ((slot = 1; slot <= ${#sorted[@]}; slot++)); do
+  lines=()
+  for nm in "${!num[@]}"; do
+    [ -n "${picked[$nm]:-}" ] && continue
+    lines+=("${num[$nm]}  $nm  ${w_of[$nm]}px")
+  done
+  pick=$(printf '%s\n' "${lines[@]}" | sort -n | $menu -l "${#lines[@]}" -p "screen at position $slot:") || exit 0
+  [ -z "$pick" ] && exit 0
+  nm=$(echo "$pick" | awk '{print $2}')
+  order+=("$nm")
+  picked[$nm]=1
+done
+
+x=0
+args=()
+for nm in "${order[@]}"; do
+  args+=(--output "$nm" --pos "$x,${y_of[$nm]}")
+  x=$((x + w_of[$nm]))
+done
+
+wlr-randr "${args[@]}" && notify "order: ${order[*]}"
