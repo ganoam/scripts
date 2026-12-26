@@ -127,3 +127,13 @@ Agent-maintained.
 ## 2026-12-19: dwl-startup.sh exports DISPLAY
 
 - `dbus-update-activation-environment` now exports `DISPLAY` (defaulted to `:0`, dwl's lazy XWayland socket) next to `WAYLAND_DISPLAY`: dbus/systemd-spawned apps, e.g. nautilus' .desktop file handlers, can now launch X clients. Takes effect on next dwl session start.
+
+## 2026-12-26: menus/bluetooth: real pair path (MX Master 3S)
+
+- `pair` was in the `case` but missing from the menu list, so bonding a new device was unreachable; added.
+- `poweron()` now also asserts `pairable on`: BlueZ leaves the controller non-pairable after each power cycle, which made every pair fail regardless.
+- `process()` sent one bare verb into the coproc btctl then slept 15s blind.
+  Now a `connect` on a `Paired: no` device expands to `pair trust connect` (an MX Master attaches unbonded and stays flaky without the bond); each step reports its verdict via notify-send and the chain stops on failure.
+- New `issue()` helper: writes the verb to btctl's socketpair stdin, watches `/tmp/btctl.out` past a marked offset for `succ|fail|removed`, and auto-answers `(yes/no)` agent prompts (just-works confirm, service authorize) that would otherwise hang unanswered on the hidden session.
+- `menu=${menu:-wmenu}` fallback added, same convention as `menus/screens`.
+- Motivating live state: MX Master 3S `DF:B6:B7:0B:D1:52` showed `Connected: yes`/`Trusted: yes`/`Paired: no` (unbonded attach) and the controller was `Pairable: no`.

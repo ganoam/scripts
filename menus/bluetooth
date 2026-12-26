@@ -2,9 +2,11 @@
 
 set -x
 
+menu=${menu:-wmenu}
+
 poweron() {
   rfkill unblock bluetooth
-  notify-send -t 5000 "BT: $(bluetoothctl power on)"
+  notify-send -t 5000 "BT: $(bluetoothctl power on; bluetoothctl pairable on)"
 }
 
 poweroff() {
@@ -47,6 +49,32 @@ cleanup() {
   rm /tmp/bt.script.procs.$$
 }
 
+# Send one verb to the running bluetoothctl via the /proc stdin hack below,
+# then watch its output file for a verdict.
+# Agent prompts (confirm passkey, authorize service) get an automatic "yes":
+# MX-Master-class mice pair just-works, so a prompt is rare but would
+# otherwise hang the session unanswered. Auto-answering is safe here because
+# the user already picked this exact device in the menu.
+# Sets $result to the verdict line for the caller to report.
+issue() {
+  mark=$(wc -l < /tmp/btctl.out)
+  echo -e "$1 $mac" >&/proc/$ctlpid/fd/0
+  for _ in $(seq 15); do
+    sleep 1
+    new=$(tail -n +$((mark + 1)) /tmp/btctl.out)
+    if echo "$new" | grep -q "(yes/no)"; then
+      echo -e "yes" >&/proc/$ctlpid/fd/0
+      mark=$(wc -l < /tmp/btctl.out)
+      new=
+    fi
+    if echo "$new" | grep -qiE "succ|fail|removed"; then
+      result="$(echo "$new" | grep -iE 'succ|fail|removed' | tail -1)"
+      return
+    fi
+  done
+  result="$1 $mac: no verdict in 15s"
+}
+
 process() {
   poweron
   coproc dscvr { discover; }
@@ -86,9 +114,19 @@ process() {
     echo $ctlpid
   done
 
-  # Issue the processing command
-  echo -e "$1 $mac" >&/proc/$ctlpid/fd/0
-  sleep 15
+  # Issue the processing command(s).
+  # A device with no bond (fresh or wiped mouse; `Paired: no`) gets the full
+  # pair -> trust -> connect chain: bare `connect` on an MX Master attaches
+  # unbonded and never forms a bond.
+  cmds="$1"
+  if [ "$1" = connect ] && bluetoothctl info "$mac" | grep -q "Paired: no"; then
+    cmds="pair trust connect"
+  fi
+  for cmd in $cmds; do
+    issue "$cmd"
+    notify-send -t 8000 "BT: $result"
+    echo "$result" | grep -qi succ || break
+  done
 
   cleanup
 }
@@ -149,7 +187,7 @@ list () {
 }
 
 what() {
-  choice=$(echo -e "power on\npower off\nconnect\ndisconnect\ntrust\nunpair\ndiscover\nclean up" | $menu -i -l 10 -p "Bluetooth Action: ")
+  choice=$(echo -e "power on\npower off\nconnect\ndisconnect\npair\ntrust\nunpair\ndiscover\nclean up" | $menu -i -l 10 -p "Bluetooth Action: ")
 
   case $choice in
     power\ on) poweron ;;
