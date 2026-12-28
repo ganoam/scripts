@@ -242,6 +242,12 @@ ensure_tool() {
                 [ -n "$wrapper" ] && gen_wrapper "$wname" "$wpath" "${wargs[@]}"
             else
                 log "ERROR: failed to install $name."
+                # A failed install can still leave the artifact the
+                # check keys on (e.g. the venv's console script, created
+                # before a later step failed), which would fake
+                # "already present" on the next run: a tool may declare
+                # <name>_cleanup to remove it on failure.
+                declare -F "${name}_cleanup" >/dev/null && "${name}_cleanup"
                 FAILED_TOOLS+=("$name")
                 return 1
             fi

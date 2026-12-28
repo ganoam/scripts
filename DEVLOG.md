@@ -145,3 +145,8 @@ Agent-maintained.
 - Split deps keep the strict public-branch check; unsplit deps pass any pin on a local or remote-tracking branch (`for-each-ref --contains` over `refs/heads refs/remotes`; `branch --contains` counts a detached HEAD, a false positive). A sha on no branch at all still refuses.
 - `bump.sh` resolves the public-bound line to the dep's checked-out branch for unsplit deps, so the owed-push hint names the branch actually pinned; skipped when the named branch is absent (detached checkout).
 - `tests/test-bump.sh` + `tests/test-git-privacy.sh` gained unsplit-dep coverage (side-branch pin accepted, branchless sha refused, private branching off the side-branch tip); 22 + 42 checks green.
+
+## 2026-12-28: ensure_tool <name>_cleanup convention
+
+- `setup/lib.sh`: a failed `install_fn` could leave the artifact its `tool_check` keys on (qmk's venv console script exists from `pip install` before the later submodule/compile steps failed), making the next run report "already present" and skip the unfinished install.
+- `ensure_tool` now calls `${name}_cleanup` on install failure when the tool declares one; the tool removes its own detection artifact so a retry actually re-runs. First user: `qmk_cleanup` in workspaceconfig's `bootstrap.sh`.
