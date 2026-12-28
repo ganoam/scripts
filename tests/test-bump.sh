@@ -105,7 +105,22 @@ check 'dry run pushed nothing' \
 check 'dry run left DEVLOG untouched' \
   test "$(grep -c 'dep change 5' "$C/DEVLOG.md")" = 0
 
+# --- unsplit dep: pin on a side-branch --------------------------------
+# Before the dep gains any split marker (the private/mirror fixture
+# below), every local or pushed origin branch counts as public-bound:
+# a side-branch pin bumps cleanly and the owed-push hint names that
+# branch, not the public branch.
+cd "$S"
+git checkout -qb feat-x && echo fx > fx.txt && git add fx.txt && git commit -qm 'feat x'
+cd "$C"
+expect_grep 'unsplit dep: bump pins a side-branch sha' 'push origin feat-x' 0 bump dep-work
+check 'gitlink at feat-x tip' test "$(gitlink)" = "$(git -C "$S" rev-parse HEAD)"
+git -C "$S" push -qu origin feat-x
+
 # --- dep on a private branch ----------------------------------------
+# `private` branches off the feat-x tip so the gitlink stays an
+# ancestor of the checked shas and the public-branch guard, not the
+# "history moved" check, is what refuses them.
 # A sha living only on a private branch (pushed to a mirror, never to
 # origin) must be refused: the gitlink would dangle publicly. The
 # guard checks ancestry of the public branch, so it must also hold

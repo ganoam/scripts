@@ -137,3 +137,11 @@ Agent-maintained.
 - New `issue()` helper: writes the verb to btctl's socketpair stdin, watches `/tmp/btctl.out` past a marked offset for `succ|fail|removed`, and auto-answers `(yes/no)` agent prompts (just-works confirm, service authorize) that would otherwise hang unanswered on the hidden session.
 - `menu=${menu:-wmenu}` fallback added, same convention as `menus/screens`.
 - Motivating live state: MX Master 3S `DF:B6:B7:0B:D1:52` showed `Connected: yes`/`Trusted: yes`/`Paired: no` (unbonded attach) and the controller was `Pairable: no`.
+
+## 2026-12-28: gitlink guard relaxed for unsplit deps
+
+- `15-gitlink-public`/`bump.sh` required every dep pin to be an ancestor of the dep's `origin/HEAD` branch, so an unsplit dep pinned on a pushed non-default branch (qmk_firmware's `keymap-zmittag`) was refused even though origin could serve it.
+- New `git-util/dep-split.sh` (`dep_is_split`, sourced by both): a dep counts as split when it carries a `private` branch locally or on any remote, a `mirror` remote, or a `.gitprivate` committed on any ref, staged, or sitting in the worktree.
+- Split deps keep the strict public-branch check; unsplit deps pass any pin on a local or remote-tracking branch (`for-each-ref --contains` over `refs/heads refs/remotes`; `branch --contains` counts a detached HEAD, a false positive). A sha on no branch at all still refuses.
+- `bump.sh` resolves the public-bound line to the dep's checked-out branch for unsplit deps, so the owed-push hint names the branch actually pinned; skipped when the named branch is absent (detached checkout).
+- `tests/test-bump.sh` + `tests/test-git-privacy.sh` gained unsplit-dep coverage (side-branch pin accepted, branchless sha refused, private branching off the side-branch tip); 22 + 42 checks green.

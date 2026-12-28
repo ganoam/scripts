@@ -6,17 +6,32 @@
 # once the commit is replayed by publish.sh, and leaks private
 # subjects through the bump message.
 #
-# A pin passes when the dep checkout can prove it public-bound: the
-# sha is an ancestor of the dep's public branch (origin/HEAD,
-# master fallback), on the local branch or its origin remote-
-# tracking ref. bump.sh applies the same predicate to its own
-# pins, so its commits pass cleanly; this gate exists for hand
-# commits, which sweep up whatever gitlink the dep checkout holds.
+# The predicate depends on the dep's own shape. A dep in the
+# public/private split (local `private` branch, `mirror` remote,
+# or a .gitprivate anywhere in its history) passes only pins that
+# are ancestors of its public branch (origin/HEAD, master
+# fallback), on the local branch or its origin remote-tracking
+# ref: the public branch's history is the one line that is never
+# rewritten away. A dep with no split markers passes any pin that
+# sits on a branch, local or on any remote's tracking ref: every
+# branch there is public-bound. Trade-off: a rewritable side
+# branch can still dangle after a force-push+GC; the next pin
+# bump repairs it.
+#
+# bump.sh applies the same predicate to its own pins, so its
+# commits pass cleanly; this gate exists for hand commits, which
+# sweep up whatever gitlink the dep checkout holds.
 #
 # Only gitlinks this commit changes are checked, so a stale bad
 # pin does not block unrelated work.
 #
 # Inert without staged gitlinks.
+
+# dep_is_split lives in git-util/dep-split.sh, shared with bump.sh.
+# A missing helper must not degrade the check below to the wider
+# unsplit branch, so a load failure is fatal.
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../git-util" && pwd)/dep-split.sh" \
+  || { echo "pre-commit: cannot load dep-split.sh" >&2; exit 1; }
 
 fail=0
 # sha/path pairs: every gitlink this commit stages, read off the
@@ -32,13 +47,24 @@ while read -r sha path; do
   public=$(git -C "$path" symbolic-ref --quiet --short \
              refs/remotes/origin/HEAD 2>/dev/null || true)
   public=${public#origin/}; public=${public:-master}
-  if git -C "$path" merge-base --is-ancestor "$sha" "$public" 2>/dev/null \
-    || git -C "$path" merge-base --is-ancestor "$sha" "origin/$public" 2>/dev/null; then
+  if dep_is_split "$path"; then
+    if git -C "$path" merge-base --is-ancestor "$sha" "$public" 2>/dev/null \
+      || git -C "$path" merge-base --is-ancestor "$sha" "origin/$public" 2>/dev/null; then
+      continue
+    fi
+    echo "pre-commit: $path pinned at ${sha:0:8}, off the dep's public branch '$public'"
+    echo "  private/side-line shas dangle publicly; check the dep out on its"
+    echo "  public branch first, or use --no-verify if this is intentional."
+  # any branch under refs/heads or refs/remotes contains the pin;
+  # for-each-ref, not `branch --contains` (which lists a detached
+  # HEAD as "(HEAD detached ...)", a false positive here).
+  elif [ -n "$(git -C "$path" for-each-ref --contains="$sha" refs/heads refs/remotes 2>/dev/null)" ]; then
     continue
+  else
+    echo "pre-commit: $path pinned at ${sha:0:8}, on no branch of the dep"
+    echo "  the dep has no public/private split: pin a sha that sits on a"
+    echo "  local or pushed branch, or use --no-verify if this is intentional."
   fi
-  echo "pre-commit: $path pinned at ${sha:0:8}, off the dep's public branch '$public'"
-  echo "  private/side-line shas dangle publicly; check the dep out on its"
-  echo "  public branch first, or use --no-verify if this is intentional."
   fail=1
 done < <(git diff --cached --raw | awk '$2 == "160000" {print $4, $6}')
 

@@ -255,6 +255,30 @@ echo g > g.md; git add g.md
 expect 'gitlink: no gitlink change is inert' 0 gitlink_public
 git reset -q; git clean -fdq
 
+# --- gitlink on an unsplit dep ---------------------------------------
+# No private branch, mirror remote, or .gitprivate anywhere: every
+# branch is public-bound, so a pin on a pushed side-branch passes (the
+# origin/* leg), a local side-branch pin passes too, and a sha on no
+# branch at all still refuses.
+D3=$T/dep3
+git init -q "$D3" && git -C "$D3" symbolic-ref HEAD refs/heads/master
+git -C "$D3" commit -qm 'dep3 init' --allow-empty
+git -C "$D3" checkout -qb side && git -C "$D3" commit -qm 'dep3 side' --allow-empty
+side_sha=$(git -C "$D3" rev-parse HEAD)
+git -C "$D3" checkout -q master
+git -c protocol.file.allow=always clone -q "$D3" deps/dep3
+
+git update-index --add --cacheinfo 160000,"$side_sha",deps/dep3
+expect 'gitlink: unsplit dep, pushed side-branch pin passes' 0 gitlink_public
+git -C deps/dep3 checkout -q side
+expect 'gitlink: unsplit dep, local side-branch pin passes' 0 gitlink_public
+git -C deps/dep3 checkout -q --detach "$side_sha"
+git -C deps/dep3 commit -qm 'dep3 loose' --allow-empty
+loose_sha=$(git -C deps/dep3 rev-parse HEAD)
+git update-index --add --cacheinfo 160000,"$loose_sha",deps/dep3
+expect_grep 'gitlink: unsplit dep, branchless sha refused' 'on no branch' 1 gitlink_public
+git reset -q; git clean -fdq
+
 echo
 echo "$pass passed, $fail failed"
 [ "$fail" = 0 ]
